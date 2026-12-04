@@ -4,19 +4,38 @@ import Foundation
 @MainActor
 final class SunshineWatchdog {
     private(set) var isHealthy: Bool = false
-    private(set) var statusText: String = "检测中..."
+    private(set) var statusText: String = "Checking..."
 
     private var consecutiveFailures: Int = 0
     private var lastAutoRecoverDate: Date = .distantPast
     private var isRestarting: Bool = false
 
-    private static var launchAgentPath: String {
-        FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/LaunchAgents/sh.brew.sunshine.plist").path
+    private enum SunshineInstall {
+        case launchAgent(label: String, plistPath: String)
+        case appBundle(path: String)
+    }
+
+    private func detectInstall() -> SunshineInstall? {
+        let fm = FileManager.default
+        let launchAgents = fm.homeDirectoryForCurrentUser.appendingPathComponent("Library/LaunchAgents")
+        for label in ["sh.brew.sunshine", "sh.brew.sunshine-beta"] {
+            let plistPath = launchAgents.appendingPathComponent("\(label).plist").path
+            if fm.fileExists(atPath: plistPath) {
+                return .launchAgent(label: label, plistPath: plistPath)
+            }
+        }
+
+        let userApps = fm.homeDirectoryForCurrentUser.appendingPathComponent("Applications/Sunshine.app").path
+        for appPath in ["/Applications/Sunshine.app", userApps] {
+            if fm.fileExists(atPath: appPath) {
+                return .appBundle(path: appPath)
+            }
+        }
+        return nil
     }
 
     var isServiceInstalled: Bool {
-        FileManager.default.fileExists(atPath: Self.launchAgentPath)
+        detectInstall() != nil
     }
 
     func checkHealth(
@@ -26,7 +45,7 @@ final class SunshineWatchdog {
     ) async -> Bool {
         guard isServiceInstalled else {
             isHealthy = false
-            statusText = "未安装 LaunchAgent"
+            statusText = "Not Installed"
             consecutiveFailures = 0
             return false
         }
@@ -37,14 +56,14 @@ final class SunshineWatchdog {
 
         if portOpen {
             isHealthy = true
-            statusText = "运行中 (端口 47984 正常)"
+            statusText = "Running (port 47984 OK)"
             consecutiveFailures = 0
             return true
         }
 
         consecutiveFailures += 1
         isHealthy = false
-        statusText = "未响应 (端口 47984 不可达)"
+        statusText = "Unreachable (port 47984)"
 
         // Strictly only auto-recover when physical displays are all off/asleep AND virtual display is active.
         if autoRecoverEnabled && physicalDisplaysAllOff && virtualDisplayActive {
@@ -55,7 +74,6 @@ final class SunshineWatchdog {
                 _ = await restartService()
             }
         } else {
-            // Reset failure streak when physical display is awake so we never trigger immediately on sleep.
             if !physicalDisplaysAllOff {
                 consecutiveFailures = 0
             }
@@ -66,17 +84,14 @@ final class SunshineWatchdog {
 
     func restartService() async -> Bool {
         guard !isRestarting else { return false }
-        guard isServiceInstalled else { return false }
+        guard let install = detectInstall() else { return false }
         isRestarting = true
-        statusText = "正在重启 Sunshine..."
+        statusText = "Restarting Sunshine..."
         defer { isRestarting = false }
 
         let uid = getuid()
-        let plistPath = Self.launchAgentPath
-        let serviceTarget = "gui/\(uid)/sh.brew.sunshine"
 
         let result = await Task.detached(priority: .userInitiated) { () -> Bool in
-            // If Sunshine is wedged, terminate unresponsive processes first before kickstarting.
             _ = Self.runCommand("/usr/bin/killall", arguments: ["-TERM", "sunshine"])
             usleep(600_000)
             if Self.canConnectTCP(host: "127.0.0.1", port: 47984, timeoutMs: 300) == false {
@@ -84,14 +99,18 @@ final class SunshineWatchdog {
                 usleep(200_000)
             }
 
-            // Ensure LaunchAgent is bootstrapped if not loaded, then kickstart.
-            let kick = Self.runCommand("/bin/launchctl", arguments: ["kickstart", "-k", serviceTarget])
-            if kick != 0 {
-                _ = Self.runCommand("/bin/launchctl", arguments: ["bootstrap", "gui/\(uid)", plistPath])
-                _ = Self.runCommand("/bin/launchctl", arguments: ["kickstart", "-k", serviceTarget])
+            switch install {
+            case .launchAgent(let label, let plistPath):
+                let serviceTarget = "gui/\(uid)/\(label)"
+                let kick = Self.runCommand("/bin/launchctl", arguments: ["kickstart", "-k", serviceTarget])
+                if kick != 0 {
+                    _ = Self.runCommand("/bin/launchctl", arguments: ["bootstrap", "gui/\(uid)", plistPath])
+                    _ = Self.runCommand("/bin/launchctl", arguments: ["kickstart", "-k", serviceTarget])
+                }
+            case .appBundle(let path):
+                _ = Self.runCommand("/usr/bin/open", arguments: ["-gj", "-a", path])
             }
 
-            // Wait up to 4 seconds for port 47984 to start listening.
             for _ in 0..<16 {
                 usleep(250_000)
                 if Self.canConnectTCP(host: "127.0.0.1", port: 47984, timeoutMs: 400) {
@@ -104,11 +123,11 @@ final class SunshineWatchdog {
         if result {
             isHealthy = true
             consecutiveFailures = 0
-            statusText = "运行中 (端口 47984 正常)"
+            statusText = "Running (port 47984 OK)"
             AppLog.write("Sunshine restarted and port 47984 is healthy")
         } else {
             isHealthy = false
-            statusText = "重启后端口仍不可达"
+            statusText = "Restarted (port unreachable)"
             AppLog.write("Sunshine restart finished but port 47984 is still unreachable")
         }
         return result

@@ -2,8 +2,17 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")" && pwd)"
-APP_BUNDLE="/Applications/VibeDisplay.app"
-CLI_LINK="/opt/homebrew/bin/vibedisplayctl"
+APP_BUNDLE="${APP_BUNDLE:-/Applications/VibeDisplay.app}"
+
+if [[ -z "${CLI_LINK:-}" ]]; then
+    if command -v brew >/dev/null 2>&1 && [[ -w "$(brew --prefix)/bin" ]]; then
+        CLI_LINK="$(brew --prefix)/bin/vibedisplayctl"
+    elif [[ -w "/opt/homebrew/bin" ]]; then
+        CLI_LINK="/opt/homebrew/bin/vibedisplayctl"
+    else
+        CLI_LINK="/usr/local/bin/vibedisplayctl"
+    fi
+fi
 
 cd "$ROOT_DIR"
 swift build -c release
@@ -35,7 +44,7 @@ cat > "$APP_BUNDLE/Contents/Info.plist" << 'PLIST'
     <key>CFBundleExecutable</key>
     <string>VibeDisplay</string>
     <key>CFBundleIdentifier</key>
-    <string>com.jason.vibedisplay</string>
+    <string>io.github.doitintuitively.vibedisplay</string>
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleName</key>
@@ -57,7 +66,12 @@ cat > "$APP_BUNDLE/Contents/Info.plist" << 'PLIST'
 PLIST
 
 codesign --force --deep --sign - "$APP_BUNDLE"
-ln -sf "$APP_BUNDLE/Contents/MacOS/vibedisplayctl" "$CLI_LINK"
+
+if [[ -w "$(dirname "$CLI_LINK")" ]]; then
+    ln -sf "$APP_BUNDLE/Contents/MacOS/vibedisplayctl" "$CLI_LINK"
+else
+    echo "Note: $(dirname "$CLI_LINK") is not writable; run with sudo or copy $APP_BUNDLE/Contents/MacOS/vibedisplayctl to your PATH."
+fi
 
 echo "Built and installed:"
 echo "  App: $APP_BUNDLE"

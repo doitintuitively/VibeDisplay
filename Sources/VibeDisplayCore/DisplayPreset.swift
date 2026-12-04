@@ -18,7 +18,7 @@ public struct DisplayPreset: Codable, Equatable, Identifiable, Sendable {
         logicalWidth: Int,
         logicalHeight: Int,
         hiDPI: Bool = true,
-        refreshRate: Double = 60.0
+        refreshRate: Double = 120.0
     ) {
         self.id = id
         self.title = title
@@ -45,10 +45,10 @@ public struct DisplayPreset: Codable, Equatable, Identifiable, Sendable {
         return abs(clientRatio - aspectRatio) / aspectRatio <= tolerance
     }
 
-    public static let allPresets: [DisplayPreset] = [
+    public static let builtInPresets: [DisplayPreset] = [
         DisplayPreset(
             id: "ipad13_full",
-            title: "iPad 13\" 标准 (4:3 · 1376×1032 HiDPI)",
+            title: "iPad Pro 13\" Native (4:3 · 1376×1032 HiDPI)",
             pixelWidth: 2752,
             pixelHeight: 2064,
             logicalWidth: 1376,
@@ -58,7 +58,7 @@ public struct DisplayPreset: Codable, Equatable, Identifiable, Sendable {
         ),
         DisplayPreset(
             id: "ipad13_touch",
-            title: "iPad 13\" 触控放大 (4:3 · 1152×864 HiDPI)",
+            title: "iPad Pro 13\" Touch Zoom (4:3 · 1152×864 HiDPI)",
             pixelWidth: 2304,
             pixelHeight: 1728,
             logicalWidth: 1152,
@@ -68,7 +68,7 @@ public struct DisplayPreset: Codable, Equatable, Identifiable, Sendable {
         ),
         DisplayPreset(
             id: "ipad13_large",
-            title: "iPad 13\" 超大字 (4:3 · 1024×768 HiDPI)",
+            title: "iPad Pro 13\" Large UI (4:3 · 1024×768 HiDPI)",
             pixelWidth: 2048,
             pixelHeight: 1536,
             logicalWidth: 1024,
@@ -77,8 +77,18 @@ public struct DisplayPreset: Codable, Equatable, Identifiable, Sendable {
             refreshRate: 120.0
         ),
         DisplayPreset(
+            id: "ipad11_full",
+            title: "iPad Pro 11\" Native (1210×834 HiDPI)",
+            pixelWidth: 2420,
+            pixelHeight: 1668,
+            logicalWidth: 1210,
+            logicalHeight: 834,
+            hiDPI: true,
+            refreshRate: 120.0
+        ),
+        DisplayPreset(
             id: "ipad13_wide",
-            title: "iPad 16:9 留键盘区 (1920×1080 HiDPI)",
+            title: "16:9 Keyboard Space (1920×1080 HiDPI)",
             pixelWidth: 3840,
             pixelHeight: 2160,
             logicalWidth: 1920,
@@ -87,8 +97,18 @@ public struct DisplayPreset: Codable, Equatable, Identifiable, Sendable {
             refreshRate: 120.0
         ),
         DisplayPreset(
+            id: "qhd_hidpi",
+            title: "16:9 QHD Scaled (1280×720 HiDPI)",
+            pixelWidth: 2560,
+            pixelHeight: 1440,
+            logicalWidth: 1280,
+            logicalHeight: 720,
+            hiDPI: true,
+            refreshRate: 120.0
+        ),
+        DisplayPreset(
             id: "ipad13_1610",
-            title: "iPad 16:10 工作区 (1440×900 HiDPI)",
+            title: "16:10 Workspace (1440×900 HiDPI)",
             pixelWidth: 2880,
             pixelHeight: 1800,
             logicalWidth: 1440,
@@ -98,7 +118,7 @@ public struct DisplayPreset: Codable, Equatable, Identifiable, Sendable {
         ),
         DisplayPreset(
             id: "ipad13_portrait",
-            title: "iPad 13\" 竖屏 (3:4 · 1032×1376 HiDPI)",
+            title: "iPad Pro 13\" Portrait (3:4 · 1032×1376 HiDPI)",
             pixelWidth: 2064,
             pixelHeight: 2752,
             logicalWidth: 1032,
@@ -108,13 +128,40 @@ public struct DisplayPreset: Codable, Equatable, Identifiable, Sendable {
         )
     ]
 
-    public static let defaultPreset: DisplayPreset = allPresets[0]
+    public static var customPresetsFileURL: URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent(".config/vibedisplay/presets.json")
+    }
+
+    public static var allPresets: [DisplayPreset] {
+        guard let data = try? Data(contentsOf: customPresetsFileURL),
+              let custom = try? JSONDecoder().decode([DisplayPreset].self, from: data),
+              !custom.isEmpty else {
+            return builtInPresets
+        }
+        var merged = builtInPresets
+        for item in custom {
+            if let idx = merged.firstIndex(where: { $0.id == item.id }) {
+                merged[idx] = item
+            } else {
+                merged.append(item)
+            }
+        }
+        return merged
+    }
+
+    public static let defaultPreset: DisplayPreset = builtInPresets[0]
 
     private static let aliases: [String: String] = [
         "full": "ipad13_full",
         "touch": "ipad13_touch",
         "large": "ipad13_large",
+        "ipad11": "ipad11_full",
         "wide": "ipad13_wide",
+        "1080p": "ipad13_wide",
+        "4k": "ipad13_wide",
+        "qhd": "qhd_hidpi",
+        "720p": "qhd_hidpi",
         "1610": "ipad13_1610",
         "portrait": "ipad13_portrait"
     ]
@@ -123,7 +170,7 @@ public struct DisplayPreset: Codable, Equatable, Identifiable, Sendable {
         guard let raw = idOrAlias?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
               !raw.isEmpty else { return nil }
         let resolvedID = aliases[raw] ?? raw
-        return allPresets.first { $0.id == resolvedID }
+        return allPresets.first { $0.id.lowercased() == resolvedID }
     }
 
     public static func adaptive(clientWidth: Int, clientHeight: Int, fps: Double?) -> DisplayPreset? {
@@ -139,7 +186,6 @@ public struct DisplayPreset: Codable, Equatable, Identifiable, Sendable {
             clampedRate = 120.0
         }
 
-        // If the client requested an exact known resolution, prefer a matching preset ID when available.
         if let exact = allPresets.first(where: { $0.pixelWidth == clientWidth && $0.pixelHeight == clientHeight }) {
             return DisplayPreset(
                 id: exact.id,
@@ -153,7 +199,6 @@ public struct DisplayPreset: Codable, Equatable, Identifiable, Sendable {
             )
         }
 
-        // Keep even dimensions and double smaller 1080p-class streams for crisp HiDPI text.
         let useDoubleCanvas = clientWidth < 2000 && clientHeight < 1400
         let canvasW = (useDoubleCanvas ? clientWidth * 2 : clientWidth) & ~1
         let canvasH = (useDoubleCanvas ? clientHeight * 2 : clientHeight) & ~1
@@ -162,7 +207,7 @@ public struct DisplayPreset: Codable, Equatable, Identifiable, Sendable {
 
         return DisplayPreset(
             id: "adaptive_\(canvasW)x\(canvasH)",
-            title: "自适应客户端 (\(logicalW)×\(logicalH) HiDPI)",
+            title: "Adaptive Client (\(logicalW)×\(logicalH) HiDPI)",
             pixelWidth: canvasW,
             pixelHeight: canvasH,
             logicalWidth: logicalW,

@@ -12,7 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var sigintSource: DispatchSourceSignal?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let bundleID = Bundle.main.bundleIdentifier ?? "com.jason.vibedisplay"
+        let bundleID = Bundle.main.bundleIdentifier ?? "io.github.doitintuitively.vibedisplay"
         let running = NSWorkspace.shared.runningApplications.filter { $0.bundleIdentifier == bundleID }
         if running.count > 1 {
             NSLog("[VibeDisplay] Another instance is already running, exiting.")
@@ -20,6 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
 
+        LaunchAtLogin.migrateLegacyIfNeeded()
         setupSignalHandlers()
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -144,17 +145,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let displayedPreset = snapshot.activePreset ?? snapshot.currentPreset
         let statusTitle = snapshot.virtualActive
-            ? "虚拟屏运行中 · \(displayedPreset.resolutionSummary)"
-            : "待命中 · \(snapshot.activeReason)"
+            ? "Virtual Active · \(displayedPreset.resolutionSummary)"
+            : "Standby · \(snapshot.activeReason)"
         let statusItemHeader = NSMenuItem(title: statusTitle, action: nil, keyEquivalent: "")
         statusItemHeader.isEnabled = false
         menu.addItem(statusItemHeader)
 
         if !snapshot.physicalDisplays.isEmpty {
             for phys in snapshot.physicalDisplays {
-                let state = phys.isAsleep ? "休眠/关闭" : "在线"
+                let state = phys.isAsleep ? "Asleep" : "Awake"
                 let item = NSMenuItem(
-                    title: "物理屏: \(phys.name) [\(state) · \(phys.width)×\(phys.height)]",
+                    title: "Physical: \(phys.name) [\(state) · \(phys.width)×\(phys.height)]",
                     action: nil,
                     keyEquivalent: ""
                 )
@@ -162,7 +163,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 menu.addItem(item)
             }
         } else {
-            let item = NSMenuItem(title: "物理屏: 已关闭 / 无在线显示器", action: nil, keyEquivalent: "")
+            let item = NSMenuItem(title: "Physical: None online", action: nil, keyEquivalent: "")
             item.isEnabled = false
             menu.addItem(item)
         }
@@ -174,7 +175,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(.separator())
 
         let autoItem = NSMenuItem(
-            title: "物理屏关闭/断开时自动切换虚拟屏",
+            title: "Auto Virtual Display When Physical Off",
             action: #selector(toggleAutoMode),
             keyEquivalent: ""
         )
@@ -183,7 +184,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(autoItem)
 
         let adaptiveItem = NSMenuItem(
-            title: "随 Moonlight 客户端自动适配比例",
+            title: "Adapt Aspect Ratio to Moonlight Client",
             action: #selector(toggleAdaptiveMode),
             keyEquivalent: ""
         )
@@ -192,7 +193,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(adaptiveItem)
 
         let sleepPhysItem = NSMenuItem(
-            title: "串流开始时自动熄灭物理屏",
+            title: "Sleep Physical Display on Stream Start",
             action: #selector(toggleSleepPhysical),
             keyEquivalent: ""
         )
@@ -201,7 +202,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(sleepPhysItem)
 
         let recoverItem = NSMenuItem(
-            title: "仅物理屏熄灭时自动修复 Sunshine",
+            title: "Auto-Sync/Recover Sunshine (Only When Display Off)",
             action: #selector(toggleSunshineRecover),
             keyEquivalent: ""
         )
@@ -210,7 +211,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(recoverItem)
 
         let manualItem = NSMenuItem(
-            title: "强制开启虚拟屏 (手动常驻)",
+            title: "Force Virtual Display On",
             action: #selector(toggleManualOverride),
             keyEquivalent: ""
         )
@@ -220,7 +221,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         menu.addItem(.separator())
 
-        let presetHeader = NSMenuItem(title: "虚拟屏分辨率 / 触控缩放预设", action: nil, keyEquivalent: "")
+        let presetHeader = NSMenuItem(title: "HiDPI Resolution Presets", action: nil, keyEquivalent: "")
         presetHeader.isEnabled = false
         menu.addItem(presetHeader)
 
@@ -235,7 +236,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(.separator())
 
         let restartSunshineItem = NSMenuItem(
-            title: "立即重启 Sunshine 服务",
+            title: "Restart Sunshine Now",
             action: #selector(restartSunshine),
             keyEquivalent: ""
         )
@@ -243,7 +244,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(restartSunshineItem)
 
         let loginItem = NSMenuItem(
-            title: "登录时自动启动",
+            title: "Launch at Login",
             action: #selector(toggleLaunchAtLogin),
             keyEquivalent: ""
         )
@@ -251,7 +252,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         loginItem.state = LaunchAtLogin.isEnabled ? .on : .off
         menu.addItem(loginItem)
 
-        let quitItem = NSMenuItem(title: "退出 VibeDisplay", action: #selector(quitApp), keyEquivalent: "q")
+        let quitItem = NSMenuItem(title: "Quit VibeDisplay", action: #selector(quitApp), keyEquivalent: "q")
         quitItem.target = self
         menu.addItem(quitItem)
 

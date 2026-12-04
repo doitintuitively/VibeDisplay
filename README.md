@@ -1,46 +1,70 @@
 # VibeDisplay
 
-macOS menu bar utility & CLI (`vibedisplayctl`) for automatic HiDPI virtual displays on Apple Silicon, tailored for headless Mac mini + iPad Pro M4 + Sunshine/Moonlight remote Vibe Coding.
+**Apollo-style HiDPI virtual display companion for headless Macs & Sunshine + Moonlight**
 
-## Features
+English | [简体中文](README.zh-CN.md)
 
-- **Automatic Headless Switch**: Detects when physical monitors disconnect or enter sleep (`CGDisplayRegisterReconfigurationCallback`, `screensDidSleepNotification`, `CGDisplayIsAsleep`) and ignores macOS's built-in `"unkn"/"virt"` fallback display, automatically activating a HiDPI `CGVirtualDisplay`.
-- **In-Place Resolution Updates**: Uses ceiling canvas bounds (`3840×2752`) so switching presets never changes `CGDirectDisplayID`, keeping Sunshine's cached `MacosInputState` display bounds valid (preventing the cursor from clamping to `(0, 0)`).
-- **Client-Adaptive Mode**: Reads `SUNSHINE_CLIENT_WIDTH`, `SUNSHINE_CLIENT_HEIGHT`, and `SUNSHINE_CLIENT_FPS` via `vibedisplayctl sunshine-start` to match non-4:3 clients (e.g. iPhone) while preserving your chosen HiDPI scale on matching aspect ratios.
-- **Auto-Sleep Physical Monitor**: Optionally runs `pmset displaysleepnow` when a Sunshine stream begins while a physical display is still awake.
-- **Gated Sunshine Watchdog**: Checks `127.0.0.1:47984` and only auto-restarts `sh.brew.sunshine` when all physical displays are off/asleep and the virtual display is active (plus syncs Sunshine if a brand-new virtual `displayID` is created while physical displays are off).
+VibeDisplay is a lightweight native macOS menu bar app and CLI (`vibedisplayctl`) designed for Apple Silicon Macs (such as a headless Mac mini) streaming to iPad Pro, iPhone, or other Moonlight clients.
 
-## Presets (`13" iPad Pro M4` / HiDPI)
+## Why VibeDisplay?
 
-- `full` (`ipad13_full`): `1376×1032` HiDPI (`2752×2064`px, 4:3)
-- `touch` (`ipad13_touch`): `1152×864` HiDPI (`2304×1728`px, 4:3 touch-friendly)
-- `large` (`ipad13_large`): `1024×768` HiDPI (`2048×1536`px, 4:3 large UI)
-- `wide` (`ipad13_wide`): `1920×1080` HiDPI (`3840×2160`px, 16:9 keyboard space)
-- `1610` (`ipad13_1610`): `1440×900` HiDPI (`2880×1800`px, 16:10)
-- `portrait` (`ipad13_portrait`): `1032×1376` HiDPI (`2064×2752`px, 3:4)
+- **True Headless Auto-Switching**: Detects when physical monitors disconnect or enter display sleep (`CGDisplayRegisterReconfigurationCallback`, `screensDidSleepNotification`, `CGDisplayIsAsleep`) and ignores macOS's built-in `"unkn"/"virt"` fallback display (`1920×1080` non-HiDPI), automatically creating a crisp HiDPI virtual display.
+- **Fixes Sunshine Cursor Stuck at `(0, 0)`**: On macOS, Sunshine's `libvirtualhid` input backend caches `CGMainDisplayID()` once at startup and clamps cursor movement to `CGDisplayBounds(cachedID)`. VibeDisplay keeps the virtual `CGDirectDisplayID` immutable across preset switches via in-place `CGVirtualDisplay.apply(_:)` updates, and automatically syncs Sunshine when a brand-new virtual display ID is created while physical monitors are off.
+- **Client-Adaptive Resolution**: Reads `SUNSHINE_CLIENT_WIDTH`, `SUNSHINE_CLIENT_HEIGHT`, and `SUNSHINE_CLIENT_FPS` from Sunshine `prep-cmd` to adapt the virtual display aspect ratio & HiDPI resolution to connecting clients (while preserving your chosen UI scaling preset when aspect ratios already match).
+- **Sleep Physical Monitor on Stream Start**: Optionally runs `pmset displaysleepnow` when a Moonlight stream starts while a physical monitor is still awake, letting the virtual display take over cleanly.
+- **Gated Sunshine Watchdog**: Monitors `127.0.0.1:47984` and only auto-restarts Sunshine (`brew services` or `Sunshine.app`) when all physical displays are off/asleep and the virtual display is active.
+
+## Requirements
+
+- macOS 14+ (tested on Apple Silicon M4 / macOS 26)
+- Xcode or Swift 6 toolchain to build from source
+
+> **Note**: Like BetterDisplay and DeskPad, VibeDisplay uses Apple's private `CGVirtualDisplay` CoreGraphics API, so it cannot be distributed on the Mac App Store. Also note that `CGVirtualDisplay` and Sunshine on macOS support **SDR** only (not HDR).
 
 ## Build & Install
 
 ```bash
+git clone https://github.com/doitintuitively/VibeDisplay.git
+cd VibeDisplay
 ./build.sh
 open -a /Applications/VibeDisplay.app
 ```
 
-This compiles release binaries, packages `/Applications/VibeDisplay.app` (`LSUIElement`), ad-hoc signs it, and links `/opt/homebrew/bin/vibedisplayctl`.
+`build.sh` builds release binaries, packages `/Applications/VibeDisplay.app` (`LSUIElement`), ad-hoc signs it, and links `vibedisplayctl` into Homebrew's `bin` (or `/usr/local/bin`).
 
-## CLI Usage
+## Built-in & Custom Presets
 
-```bash
-vibedisplayctl status
-vibedisplayctl preset touch
-vibedisplayctl on wide
-vibedisplayctl off
-vibedisplayctl sunshine-start
-vibedisplayctl sunshine-stop
-vibedisplayctl restart-sunshine
+| Preset ID | Alias | Logical HiDPI | Pixel Canvas | Notes |
+|---|---|---|---|---|
+| `ipad13_full` | `full` | `1376×1032` | `2752×2064` | 13" iPad Pro M4 native 4:3 |
+| `ipad13_touch` | `touch` | `1152×864` | `2304×1728` | Larger UI for touch/trackpad |
+| `ipad13_large` | `large` | `1024×768` | `2048×1536` | Extra-large 4:3 UI |
+| `ipad11_full` | `ipad11` | `1210×834` | `2420×1668` | 11" iPad Pro M4 native |
+| `ipad13_wide` | `wide`, `1080p`, `4k` | `1920×1080` | `3840×2160` | 16:9 (leaves bottom space for iPad on-screen keyboard) |
+| `qhd_hidpi` | `qhd`, `720p` | `1280×720` | `2560×1440` | Scaled 16:9 |
+| `ipad13_1610` | `1610` | `1440×900` | `2880×1800` | 16:10 MacBook-style workspace |
+| `ipad13_portrait` | `portrait` | `1032×1376` | `2064×2752` | Portrait 3:4 |
+
+You can also define custom presets in `~/.config/vibedisplay/presets.json`:
+
+```json
+[
+  {
+    "id": "my_custom",
+    "title": "Custom 3:2 (1500×1000 HiDPI)",
+    "pixelWidth": 3000,
+    "pixelHeight": 2000,
+    "logicalWidth": 1500,
+    "logicalHeight": 1000,
+    "hiDPI": true,
+    "refreshRate": 120
+  }
+]
 ```
 
-## Sunshine Integration (`~/.config/sunshine/apps.json`)
+## Sunshine Integration
+
+Add `prep-cmd` to your `"Desktop"` entry in `~/.config/sunshine/apps.json` (replace the path if `vibedisplayctl` is in `/usr/local/bin`):
 
 ```json
 {
@@ -54,3 +78,21 @@ vibedisplayctl restart-sunshine
   ]
 }
 ```
+
+Make sure Sunshine has **Screen & System Audio Recording**, **Accessibility**, and **Input Monitoring** permissions in **System Settings → Privacy & Security**.
+
+## CLI Usage
+
+```bash
+vibedisplayctl status
+vibedisplayctl preset touch
+vibedisplayctl on wide
+vibedisplayctl off
+vibedisplayctl sunshine-start
+vibedisplayctl sunshine-stop
+vibedisplayctl restart-sunshine
+```
+
+## License
+
+MIT — see [LICENSE](LICENSE).

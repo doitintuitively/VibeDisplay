@@ -7,7 +7,7 @@ enum AppLog {
         return dir.appendingPathComponent("VibeDisplay.log")
     }()
 
-    private static let queue = DispatchQueue(label: "com.jason.vibedisplay.log")
+    private static let queue = DispatchQueue(label: "io.github.doitintuitively.vibedisplay.log")
     private static let formatter: ISO8601DateFormatter = {
         let f = ISO8601DateFormatter()
         f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]

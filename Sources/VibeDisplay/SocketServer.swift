@@ -7,7 +7,7 @@ final class SocketServer {
     private let handler: @Sendable (ControlRequest) async -> ControlResponse
     private var listenFD: Int32 = -1
     private var acceptSource: DispatchSourceRead?
-    private let queue = DispatchQueue(label: "com.jason.vibedisplay.socket")
+    private let queue = DispatchQueue(label: "io.github.doitintuitively.vibedisplay.socket")
 
     init(socketPath: String = VibeDisplayPaths.socketPath,
          handler: @escaping @Sendable (ControlRequest) async -> ControlResponse) {

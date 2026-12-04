@@ -17,7 +17,7 @@ func printUsage() {
       sleep-physical <on|off>   Enable/disable sleeping physical monitor when stream starts
       sunshine-recover <on|off> Enable/disable auto-restarting Sunshine when physical monitor is off
       restart-sunshine          Restart Sunshine LaunchAgent service immediately
-      preset <id|alias>         Switch preset: full | touch | large | wide | 1610 | portrait
+      preset <id|alias>         Switch preset: full | touch | large | ipad11 | wide | qhd | 1610 | portrait
       quit                      Quit VibeDisplay cleanly
     """
     print(text)
