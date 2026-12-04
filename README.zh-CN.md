@@ -1,78 +1,45 @@
 # VibeDisplay
 
-**把无头 Mac（Mac mini / 关显示器主机）变成原生 HiDPI 的类 Apollo 串流工作站——免费、轻量、开源。**
+**关掉 Mac 显示器，也能让你的 iPad / iPhone 变成高清、满屏、鼠标丝滑的远程电脑屏幕。**
 
 [English](README.md) | 简体中文
 
 ---
 
-## 项目概览
+## 它是干嘛的？（大白话版）
 
-如果你把 **Mac mini / Mac Studio** 当主力机，晚上关掉物理显示器躺在床上用 **iPad Pro / iPhone + Sunshine + Moonlight** 远程 Vibe Coding，macOS 原生会带来三个非常致命的坑：
+如果你有一台 Mac mini（或关了屏幕的 Mac），想躺在床上用 **iPad + Moonlight + Sunshine** 远程写代码、看网页，默认经常会遇到三个烦人的问题：
+1. 关掉显示器后画面变黑，或者掉成糊糊的 `1080p`；
+2. 画面上下留两条大黑边，按钮和字体又小又难点；
+3. 鼠标经常失灵，卡在左上角怎么划都动不了。
 
-1. **关掉显示器后退化成 `1920×1080` 模糊假屏（`"unkn"/"virt"`）或直接黑屏**：macOS 在无物理屏时会挂一个非 HiDPI 的兜底假屏，很多工具看到它以为有屏幕就不创建虚拟屏。
-2. **比例不对且字太小**：`16:9` 桌面直接投到 `4:3` iPad 上会出现粗黑边，代码和按钮又小又糊。
-3. **鼠标死锁在左上角 `(0, 0)`**：Sunshine 的 macOS 输入后端（`libvirtualhid`）只在启动时缓存一次 `CGMainDisplayID()`，之后每次移动鼠标都用这个旧 ID 去查 `CGDisplayBounds`。只要切换或重建了虚拟屏，`displayID` 一变，所有鼠标移动都会被钳死在 `(0, 0)`！
+**VibeDisplay** 是一个安静待在 Mac 顶部菜单栏的小工具，装好之后**完全自动帮你搞定以上所有问题**（而且完全免费）：
 
-**VibeDisplay** 是一个极简的原生 Swift 菜单栏工具（`LSUIElement`）+ CLI（`vibedisplayctl`），专门针对上述痛点打造，零商业付费墙。
-
-### 工作流程
-
-```mermaid
-flowchart LR
-    A["物理显示器关闭 / 休眠"] --> B["VibeDisplay 过滤系统 'unkn/virt' 假屏"]
-    B --> C["自动拉起 2x Retina HiDPI 虚拟屏"]
-    C --> D["物理屏全熄灭时自动同步重启 Sunshine"]
-    E["Moonlight 连入 (Wi-Fi / Tailscale)"] --> F["prep-cmd: vibedisplayctl sunshine-start"]
-    F --> G["自动熄灭未睡的物理屏 & 自适应客户端比例"]
-    G --> H["原地 CGVirtualDisplay.apply() 保住 displayID 不变（彻底根治鼠标卡 0,0）"]
-```
-
-### 同类工具对比
-
-| 特性 | VibeDisplay | BetterDisplay Pro | DeskPad | FreeDisplay |
-|---|---|---|---|---|
-| 价格 | **免费 (MIT)** | $21.99 买断 | 免费 (MIT) | 免费 (MIT) |
-| 物理屏关闭自动切换 HiDPI 虚拟屏 | **支持** | 需付费/手动配合 | 不支持（窗口化副屏） | 手动 |
-| 过滤 macOS `"unkn"/"virt"` 无头假屏 | **支持** | 支持 | 不支持 | 不支持 |
-| 读取 Sunshine `SUNSHINE_CLIENT_*` 自适应比例 | **支持** | 不支持 | 不支持 | 不支持 |
-| 原地改分辨率不换 `displayID`（防鼠标卡左上角） | **支持** | 部分支持 | 不适用 | 不支持 |
-| 串流开始时自动熄灭物理屏 | **支持** | 不支持 | 不支持 | 不支持 |
-| 物理屏熄灭门控的 Sunshine 守护与一键重启 | **支持** | 不支持 | 不支持 | 不支持 |
+- **关掉显示器自动接管**：只要你关掉桌上的物理显示器（或它自动熄屏了），VibeDisplay 立刻在后台变出一块超清 Retina 虚拟屏；等你回电脑前重新打开显示器，它会自动退场，完全不打扰平时用电脑。
+- **iPad 满屏不留黑边，字体超清晰**：原生支持 13 寸 / 11 寸 iPad Pro 比例，还能一键切换成“触控放大版”（按钮更大更好点）或“留键盘区版”（给底部软键盘留位置，不挡代码）。
+- **彻底解决鼠标卡在左上角**：在切换分辨率或重连时稳住屏幕，并自动帮你把 Sunshine 同步到新屏幕，鼠标和触控板一连就能用。
+- **躺在床上连上来时自动帮你关桌面屏幕**：万一书房显示器当时还亮着，iPad 一连上它会自动帮你熄灭桌面显示器，省电也不怕旁人看到屏幕。
 
 ---
 
-## 核心功能
+## 三步上手（小白照着做就行）
 
-- **物理屏关闭自动接管**：监听 `CGDisplayRegisterReconfigurationCallback`、`screensDidSleepNotification` 与 `CGDisplayIsAsleep`，自动屏蔽系统自带 `"unkn"/"virt"` 低清假屏；物理屏关闭或断开即自动激活 HiDPI 虚拟屏，物理屏重新亮起后自动撤回。
-- **彻底解决 Sunshine 鼠标卡在 `(0, 0)`**：用上限画布（`3840×2752`）+ 原地 `CGVirtualDisplay.apply(_:)` 更新，保证切换预设时 `CGDirectDisplayID` 永不改变；当物理屏熄灭前提下新创建了虚拟屏 ID 时，自动重启同步 Sunshine，让输入边界始终绑定最新屏幕。
-- **Moonlight 客户端自适应比例**：`vibedisplayctl sunshine-start` 会读取 Sunshine 传入的 `SUNSHINE_CLIENT_WIDTH`、`SUNSHINE_CLIENT_HEIGHT`、`SUNSHINE_CLIENT_FPS`。如果用 iPhone、竖屏 iPad 或其他比例设备连入，自动匹配比例与刷新率；若比例已一致（例如 iPad `4:3`），则保留你自己选好的触控缩放档位。
-- **串流前自动熄灭物理屏**：若物理显示器当时还没休眠，串流启动时自动执行 `pmset displaysleepnow`，避免物理屏同步亮着。
-- **受物理屏熄灭门控的 Sunshine 守护**：每隔 15 秒探测 `127.0.0.1:47984` 端口，**严格仅在所有物理显示器熄灭且虚拟屏已激活时**自动拉起/修复卡死的 Sunshine（同时兼容 Homebrew `sh.brew.sunshine`、`sh.brew.sunshine-beta` 与 `.dmg` 安装的 `Sunshine.app`）。
-
----
-
-## 保姆级使用教程
-
-### 第一步：在 Mac 上安装并授权 Sunshine
-
-1. 通过 Homebrew 安装并启动 Sunshine（或下载官方 `.dmg`）：
+### 第 1 步：在 Mac 上装好并授权 Sunshine
+1. 安装 **Sunshine**（推荐终端一行命令安装，或者去 LizardByte 官网下载 `.dmg` 拖进应用程序）：
    ```bash
    brew tap LizardByte/homebrew
    brew install lizardbyte/homebrew/sunshine
    brew services start lizardbyte/homebrew/sunshine
    ```
-2. 打开 Mac **系统设置 → 隐私与安全性**，为 Sunshine 的**真实二进制路径**开启以下三项权限（Homebrew 安装时在文件选择框按 `⌘+Shift+G` 粘贴 `/opt/homebrew/Cellar/sunshine/<版本号>/bin/sunshine`，不要只选软链接）：
-   - **录屏与系统录音（Screen & System Audio Recording）**（必须，否则无画面）
-   - **辅助功能（Accessibility）**（必须，否则鼠标/触控板无法移动）
-   - **输入监控（Input Monitoring）**（建议同步开启）
-3. 重启 Sunshine 使权限生效：
-   ```bash
-   brew services restart lizardbyte/homebrew/sunshine
-   ```
-4. 在 Mac 浏览器打开 `https://localhost:47990` 设置管理员用户名和密码。
+2. 打开 Mac **系统设置 → 隐私与安全性**，给 Sunshine 打开下面三个开关：
+   - **录屏与系统录音** *（不打开看不到画面）*
+   - **辅助功能** *（不打开鼠标和键盘用不了）*
+   - **输入监控** *（建议一起打开）*
+   > **小提醒**：如果是用上面的 `brew` 命令装的，点 `+` 添加程序时，请按 `⌘ + Shift + G` 粘贴真实路径 `/opt/homebrew/Cellar/sunshine/<版本号>/bin/sunshine`（不要选快捷方式路径）。
+3. 在 Mac 浏览器打开 `https://localhost:47990`，设一个 Sunshine 登录账号密码。
 
-### 第二步：编译并启动 VibeDisplay
+### 第 2 步：安装 VibeDisplay
+在 Mac 上打开「终端」，依次执行：
 
 ```bash
 git clone https://github.com/doitintuitively/VibeDisplay.git
@@ -81,57 +48,95 @@ cd VibeDisplay
 open -a /Applications/VibeDisplay.app
 ```
 
-- `build.sh` 会构建 Release 版本，打包 `/Applications/VibeDisplay.app`（`LSUIElement` 纯菜单栏模式，不占 Dock），进行本地 Ad-hoc 签名，并把 `vibedisplayctl` 软链接到 `$(brew --prefix)/bin`（或 `/usr/local/bin`）。
-- 点击顶部菜单栏 **VibeDisplay** 图标，勾选 **Launch at Login（登录时自动启动）**。
+运行后，Mac 顶部菜单栏会出现一个小屏幕图标，点开勾选 **Launch at Login（开机自动启动）** 即可。
 
-### 第三步：配置 Sunshine 联动（`apps.json`）
-
-编辑 `~/.config/sunshine/apps.json`，在 `"Desktop"` 条目中加入 `prep-cmd`（非 Apple Silicon Homebrew 环境请把路径换成 `/usr/local/bin/vibedisplayctl`）：
+*（强烈建议顺手加一步）* 打开 `~/.config/sunshine/apps.json`，在 `"Desktop"` 那一段里加上这几行，让 Moonlight 每次连接时自动通知 VibeDisplay：
 
 ```json
-{
-  "name": "Desktop",
-  "image-path": "desktop.png",
-  "prep-cmd": [
-    {
-      "do": "/opt/homebrew/bin/vibedisplayctl sunshine-start",
-      "undo": "/opt/homebrew/bin/vibedisplayctl sunshine-stop"
-    }
-  ]
-}
+"prep-cmd": [
+  {
+    "do": "/opt/homebrew/bin/vibedisplayctl sunshine-start",
+    "undo": "/opt/homebrew/bin/vibedisplayctl sunshine-stop"
+  }
+]
 ```
 
-*(重要：请直接写 `/opt/homebrew/bin/vibedisplayctl`，不要用 `/bin/sh -c '...'` 包裹，Sunshine 的命令解析器不会按 Shell 规则处理单引号。)*
-
-改完重启一次 Sunshine 即可。
-
-### 第四步：iPad / iPhone Moonlight 推荐设置（远程 Vibe Coding 技巧）
-
-1. **配对连接**：在 iPad 打开 Moonlight → 选择你的 Mac（若在外面用 **Tailscale** 连回家，点右上角 `+` 手动输入 Mac 的 Tailscale IP `100.x.y.z`）→ 在 Mac 浏览器 `https://localhost:47990` 输入 PIN 码配对。
-2. **自定义全屏分辨率**：Moonlight 设置 → **Resolution → Custom**，填入设备原生分辨率（例如 13 寸 iPad Pro M4 填 `2752 × 2064`），即可真正无黑边全屏。
-3. **关闭 HDR**：在 Moonlight 设置里把 **Enable HDR 关闭**（macOS 的 `CGVirtualDisplay` 与 Sunshine macOS 主机端均仅支持 SDR，开 HDR 可能导致灰蒙或偏色）。
-4. **编码与帧率**：视频编码选 **HEVC (H.265)**，帧率选 **60 / 120 FPS**，代码字体最清晰。
-5. **无实体键盘操作技巧**：
-   - **Touch Mode** 推荐选 **Trackpad（触控板模式）**：单指移动光标、双指滚动、**三指轻点屏幕随时呼出/收起 iPad 软键盘**。
-   - 用虚拟键盘怕挡住编辑器底部？切到 **`16:9 Keyboard Space (1920×1080 HiDPI)`**（`vibedisplayctl preset wide`），下方自然留黑边放软键盘。
-   - 手指直接点觉得按钮小？切到 **`Touch Zoom (1152×864 HiDPI)`**（`vibedisplayctl preset touch`）。
+### 第 3 步：在 iPad / iPhone 上打开 Moonlight 连接
+1. 打开 **Moonlight**，点你的 Mac 主机卡片，把屏幕上显示的 4 位 PIN 码填进 Mac 浏览器里的 `https://localhost:47990` 完成配对。
+   *(出门在外也想连？在 Mac 和 iPad 上都装好免费的 **Tailscale** 并登录同一个账号，然后在 Moonlight 右上角点 `+` 手动填 Mac 的 Tailscale IP `100.x.y.z` 就能直接连回家。)*
+2. 打开 Moonlight 右上角 **设置（齿轮）**，按下面调好体验最好：
+   - **Resolution（分辨率）→ Custom（自定义）**：填入你的设备原生尺寸（13 寸 iPad Pro M4 填 `2752 × 2064`），直接满屏无黑边。
+   - **Enable HDR**：**关掉** *（Mac 虚拟屏和 Sunshine Mac 端目前都不支持真 HDR，开着反而容易画面发灰）。*
+   - **Video Codec（编码）**：选 **HEVC (H.265)**，文字边缘最锐利。
+   - **Touch Mode（触控模式）**：推荐选 **Trackpad（触控板）** —— 单指移动鼠标、双指滑动滚动、**三指轻点屏幕随时呼出/收起软键盘**。
 
 ---
 
-## 内置预设与自定义预设
+## 菜单栏开关是干嘛的？
+
+点开顶部菜单栏的 **VibeDisplay** 图标，每一项都很直白：
+
+- **Auto Virtual Display When Physical Off**：物理显示器关闭/休眠时自动开启虚拟屏（建议保持勾选）。
+- **Adapt Aspect Ratio to Moonlight Client**：换了不同比例的设备（比如用 iPhone 连）时自动调整屏幕形状。
+- **Sleep Physical Display on Stream Start**：Moonlight 连上来时自动熄灭桌上的物理显示器。
+- **Auto-Sync/Recover Sunshine (Only When Display Off)**：当桌面显示器已经熄灭时，如果发现 Sunshine 卡住了就自动帮你重启。
+- **HiDPI Resolution Presets（清晰度与字号切换）**：
+  - **iPad Pro 13" Native**：13 寸 iPad 原生 4:3 超清。
+  - **Touch Zoom / Large UI**：文字和按钮放大，纯手指点按不费眼。
+  - **16:9 Keyboard Space**：故意在屏幕底部留一条黑边给 iPad 软键盘，打字不挡代码底部。
+  - **Portrait**：竖屏模式，适合看长日志或竖屏刷网页。
+
+---
+
+## 常见问题（FAQ）
+
+- **鼠标卡在左上角动不了怎么办？**
+  检查 **系统设置 → 隐私与安全性 → 辅助功能** 里有没有添加 Sunshine 的真实文件路径，并保持 VibeDisplay 里的 `Auto-Sync/Recover Sunshine` 勾选。
+- **用 iPad 软键盘打不了中文怎么办？**
+  Moonlight iOS 版只能传英文物理按键，没法直接把 iPad 键盘拼好的中文传给 Mac。最简单的办法是：**把 iPad 键盘保持在英文（ABC）**，然后用触控点一下 **Mac 右上角菜单栏的输入法图标**切成中文拼音就能直接打字；如果要发长段文字，也可以在 iPad 打好复制，利用苹果「通用剪贴板」直接在 Mac 里粘贴。
+- **Moonlight 点开提示 `failed to start the specified application`？**
+  检查 `~/.config/sunshine/apps.json` 里的 `prep-cmd`，确保是直接写 `/opt/homebrew/bin/vibedisplayctl sunshine-start`，千万不要自己外面套一层 `/bin/sh -c '...'`。
+- **为什么不在 Mac App Store 上架？**
+  因为生成虚拟屏用的是苹果未对商店开放的系统底层接口，所以像 BetterDisplay、DeskPad 和 VibeDisplay 都只能通过开源编译或独立安装包使用。
+
+---
+
+## 技术原理与开发细节（给开发者看）
+
+下面的内容面向想要了解底层实现、二次开发或调试命令行的高级用户。
+
+### 架构与踩坑记录
+
+```mermaid
+flowchart LR
+    A["物理显示器关闭 / 休眠"] --> B["过滤系统 'unkn/virt' 假屏 (0x756E6B6E/0x76697274)"]
+    B --> C["创建 HiDPI CGVirtualDisplay (上限画布 3840x2752)"]
+    C --> D["等待 600ms 并重启同步 Sunshine (仅物理屏熄灭时)"]
+    E["Moonlight 发起连接"] --> F["vibedisplayctl sunshine-start 读取 SUNSHINE_CLIENT_*"]
+    F --> G["pmset displaysleepnow (若物理屏仍亮) + 原地 apply() 切模式"]
+```
+
+1. **绕过 macOS `"unkn"/"virt"` 无头假屏**：在 Apple Silicon / macOS 14–26 上，当物理显示器断开或熄灭时，WindowServer 会自动挂出一块 `1920×1080` 非 HiDPI 假屏（`vendorID = 0x756E6B6E`，`modelID = 0x76697274`）；同时废弃的 `CGDisplayIOServicePort` 在 Apple Silicon 上对真实物理屏也常返回 `0`。VibeDisplay 通过 vendor/model ID 过滤已知虚拟屏（`0x756E6B6E`、`0x76697274`、`0xEEEE`、BetterDisplay `2198:4119`、DeskPad `0x3456`），并联合监听 `CGDisplayRegisterReconfigurationCallback`、`screensDidSleepNotification` 与 `CGDisplayIsAsleep`。
+2. **解决 Sunshine `libvirtualhid` 鼠标钳死 `(0, 0)` 的根本原因**：反汇编验证显示，Sunshine macOS 输入后端 `MacosInputState` 仅在启动时调用一次 `CGMainDisplayID()` 并将该 `displayID` 永久缓存在内存中；每次 `submit_relative_motion` / `submit_absolute_motion` 都依据 `CGDisplayBounds(cachedID)` 钳制光标范围。一旦旧虚拟屏被销毁重建，`CGDisplayBounds(oldID)` 返回 `(0, 0, 0, 0)`，导致鼠标坐标被全部钳死在 `(0, 0)`。VibeDisplay 从两处根治：
+   - **预设切换不换 `displayID`**：`CGVirtualDisplayDescriptor` 固定使用 `3840×2752` 上限画布，所有预设与自适应分辨率均通过 `CGVirtualDisplay.apply(_:)` 原地更新（同时规避 `CGBeginDisplayConfiguration` 导致的 WindowServer 孤儿屏残留问题）。
+   - **物理屏熄灭门控的自动重同步**：每当在无唤醒物理屏、且无活动串流会话的情况下创建出新的虚拟 `displayID`，`SunshineWatchdog` 会在等待 `600ms` 主屏切换完成后重启 Sunshine（兼容 `sh.brew.sunshine`、`sh.brew.sunshine-beta` 与 `Sunshine.app`）。
+3. **自适应分辨率与比例防覆盖**：`vibedisplayctl sunshine-start` 读取 `SUNSHINE_CLIENT_WIDTH`、`SUNSHINE_CLIENT_HEIGHT`、`SUNSHINE_CLIENT_FPS`。若客户端宽高比与当前选定预设在 3% 误差内一致，则保留用户手动选择的 UI 缩放（如触控放大）；若比例不同则动态应用匹配的 HiDPI 画布。
+4. **Sunshine `prep-cmd` 引号解析特性**：Sunshine 直接拆词执行 `prep-cmd`，不会按完整 Shell 引号解析，因此应直接配置 `/opt/homebrew/bin/vibedisplayctl`；同时 `vibedisplayctl` 在守护进程未启动时执行 `sunshine-start` / `sunshine-stop` 会返回退出码 `0`，避免阻断推流。
+
+### 内置预设与自定义配置（`~/.config/vibedisplay/presets.json`）
 
 | 预设 ID | 快捷别名 | 逻辑 HiDPI | 物理像素画布 | 说明 |
 |---|---|---|---|---|
 | `ipad13_full` | `full` | `1376×1032` | `2752×2064` | 13 寸 iPad Pro M4 原生 4:3 |
-| `ipad13_touch` | `touch` | `1152×864` | `2304×1728` | 触控放大版，按钮和字大一圈 |
+| `ipad13_touch` | `touch` | `1152×864` | `2304×1728` | 触控放大版 |
 | `ipad13_large` | `large` | `1024×768` | `2048×1536` | 超大字 4:3 |
 | `ipad11_full` | `ipad11` | `1210×834` | `2420×1668` | 11 寸 iPad Pro M4 原生比例 |
-| `ipad13_wide` | `wide`、`1080p`、`4k` | `1920×1080` | `3840×2160` | 16:9（底部留出软键盘区域） |
+| `ipad13_wide` | `wide`、`1080p`、`4k` | `1920×1080` | `3840×2160` | 16:9 |
 | `qhd_hidpi` | `qhd`、`720p` | `1280×720` | `2560×1440` | 2K 缩放 |
-| `ipad13_1610` | `1610` | `1440×900` | `2880×1800` | 16:10 MacBook 风格工作区 |
+| `ipad13_1610` | `1610` | `1440×900` | `2880×1800` | 16:10 工作区 |
 | `ipad13_portrait` | `portrait` | `1032×1376` | `2064×2752` | iPad 13 寸竖屏 3:4 |
 
-也可以在 `~/.config/vibedisplay/presets.json` 中自行追加或覆盖预设：
+可通过 `~/.config/vibedisplay/presets.json` 自定义或覆盖预设：
 
 ```json
 [
@@ -148,35 +153,27 @@ open -a /Applications/VibeDisplay.app
 ]
 ```
 
-## CLI 命令速查
+### CLI 接口文档（`vibedisplayctl`）
+
+通过 Unix Domain Socket（`~/Library/Application Support/VibeDisplay/control.sock`）与常驻进程通信：
 
 ```bash
-vibedisplayctl status                  # 查看物理屏、虚拟屏与 Sunshine 状态 (JSON)
-vibedisplayctl preset touch            # 原地切预设（不改变 displayID）
+vibedisplayctl status                  # 输出物理屏、虚拟屏与 Sunshine 状态 (JSON)
+vibedisplayctl preset touch            # 原地切换预设（保持 displayID 不变）
 vibedisplayctl on wide                 # 手动强制开启虚拟屏
-vibedisplayctl off                     # 关闭手动强制，回到自动模式
-vibedisplayctl sunshine-start          # Sunshine prep-cmd 调用（自动读 SUNSHINE_CLIENT_*）
-vibedisplayctl sunshine-stop           # Sunshine undo 调用
+vibedisplayctl off                     # 退出手动强制，回到自动模式
+vibedisplayctl sunshine-start          # 供 Sunshine prep-cmd 调用（自动读 SUNSHINE_CLIENT_*）
+vibedisplayctl sunshine-stop           # 供 Sunshine undo prep-cmd 调用
 vibedisplayctl auto on|off             # 开关：物理屏关闭时自动接管
-vibedisplayctl adaptive on|off         # 开关：随客户端自动适配比例
+vibedisplayctl adaptive on|off         # 开关：随客户端比例自适应
 vibedisplayctl sleep-physical on|off   # 开关：串流开始时自动熄灭物理屏
 vibedisplayctl sunshine-recover on|off # 开关：仅物理屏熄灭时自动修复 Sunshine
 vibedisplayctl restart-sunshine        # 立即重启 Sunshine
+vibedisplayctl quit                    # 清理虚拟屏并安全退出
 ```
 
----
+### 构建环境与协议
 
-## 常见问题（FAQ）
-
-- **鼠标卡在左上角 `(0, 0)` 不动？**
-  检查是否在 **隐私与安全性 → 辅助功能** 中添加了 Sunshine 真实二进制路径（`/opt/homebrew/Cellar/sunshine/.../bin/sunshine`），并确认 VibeDisplay 中 `Auto-Sync/Recover Sunshine` 为开启状态。
-- **Moonlight 提示 `failed to start the specified application`？**
-  查看 `~/.config/sunshine/sunshine.log` 和 `~/Library/Logs/VibeDisplay.log`。确保 `apps.json` 里 `prep-cmd` 直接调用 `/opt/homebrew/bin/vibedisplayctl sunshine-start`，不要包一层 `/bin/sh -c '...'`。
-- **iPad 软键盘弹出来后打不出中文？**
-  Moonlight iOS 只转发英文按键码，不转发 iPadOS 输入法拼好的汉字。把 **iPad 软键盘保持在英文（ABC）**，然后用触控点一下 **Mac 右上角输入法图标**切成简体拼音即可直接打字；长段 Prompt 也可直接利用苹果**通用剪贴板**在 iPad 复制后在 Mac 粘贴。
-- **为什么没上架 Mac App Store？**
-  与 BetterDisplay、DeskPad 一样，VibeDisplay 依赖苹果未公开的 `CGVirtualDisplay` CoreGraphics 私有接口，只能通过源码或 GitHub Release 分发。
-
-## 开源协议
-
-MIT — 详见 [LICENSE](LICENSE)。
+- **环境要求**：macOS 14+，Xcode 或 Swift 6 工具链（运行 `./build.sh`）
+- **运行日志**：`~/Library/Logs/VibeDisplay.log`
+- **开源协议**：MIT — 详见 [LICENSE](LICENSE)
