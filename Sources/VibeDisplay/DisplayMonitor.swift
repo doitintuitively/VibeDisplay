@@ -327,6 +327,7 @@ final class DisplayMonitor {
                 // bind to the new displayID instead of clamping the cursor to (0, 0).
                 if sunshineAutoRecover && awakePhysicalCount == 0 && !sunshineSessionActive && watchdog.isServiceInstalled {
                     AppLog.write("New virtual display id=\(newID) active with physical displays off; syncing Sunshine input displayID")
+                    try? await Task.sleep(nanoseconds: 600_000_000)
                     _ = await watchdog.restartService()
                 }
             }
