@@ -39,6 +39,17 @@
 3. 在 Mac 浏览器打开 `https://localhost:47990`，设一个 Sunshine 登录账号密码。
 
 ### 第 2 步：安装 VibeDisplay
+
+#### 方式 A：直接下载安装包（推荐，不用装 Xcode）
+1. 前往 [**Releases 页面**](https://github.com/doitintuitively/VibeDisplay/releases/latest) 下载 `VibeDisplay-v1.0.0-macos-universal.zip`（支持 Apple Silicon 与 Intel）并解压。
+2. 在「终端」运行自带安装脚本（会自动把 `VibeDisplay.app` 拷进 `/Applications`、解除系统隔离拦截、软链接 `vibedisplayctl` 并启动）：
+   ```bash
+   cd ~/Downloads/VibeDisplay-v1.0.0-macos-universal
+   ./install.sh
+   ```
+   *（如果你习惯自己把 `VibeDisplay.app` 拖进 `/Applications`，第一次打开前在终端执行一次 `xattr -dr com.apple.quarantine /Applications/VibeDisplay.app` 即可解除“无法验证开发者”弹窗。）*
+
+#### 方式 B：从源码编译
 在 Mac 上打开「终端」，依次执行：
 
 ```bash

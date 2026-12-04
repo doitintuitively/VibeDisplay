@@ -31,6 +31,17 @@ If you turn off the monitor on your Mac mini and connect from bed using **Moonli
 3. Open `https://localhost:47990` on your Mac to create a Sunshine login.
 
 ### 2. Install VibeDisplay
+
+#### Option A: Download Prebuilt App (Recommended, no Xcode needed)
+1. Download `VibeDisplay-v1.0.0-macos-universal.zip` (Apple Silicon + Intel) from the [**Releases**](https://github.com/doitintuitively/VibeDisplay/releases/latest) page and unzip it.
+2. Run the included installer in Terminal (it copies `VibeDisplay.app` to `/Applications`, clears macOS's download quarantine flag, links `vibedisplayctl`, and launches the app):
+   ```bash
+   cd ~/Downloads/VibeDisplay-v1.0.0-macos-universal
+   ./install.sh
+   ```
+   *(Prefer dragging `VibeDisplay.app` into `/Applications` manually? Run `xattr -dr com.apple.quarantine /Applications/VibeDisplay.app` once before opening it, since the app is ad-hoc signed rather than Apple-notarized.)*
+
+#### Option B: Build from Source
 Open **Terminal** on your Mac and run:
 
 ```bash
