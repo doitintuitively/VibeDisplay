@@ -4,12 +4,16 @@ set -euo pipefail
 VERSION="${1:-1.0.0}"
 VERSION="${VERSION#v}"
 
+SIGN_IDENTITY="${SIGN_IDENTITY:--}"
+NOTARY_PROFILE="${NOTARY_PROFILE:-}"
+
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 DIST_DIR="$ROOT_DIR/dist"
 STAGE_NAME="VibeDisplay-v${VERSION}-macos-universal"
 STAGE_DIR="$DIST_DIR/$STAGE_NAME"
 APP_BUNDLE="$STAGE_DIR/VibeDisplay.app"
 ZIP_PATH="$DIST_DIR/${STAGE_NAME}.zip"
+DMG_PATH="$DIST_DIR/${STAGE_NAME}.dmg"
 
 cd "$ROOT_DIR"
 swift build -c release --arch arm64 --arch x86_64
@@ -18,7 +22,7 @@ BIN_DIR="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)"
 APP_BIN="$BIN_DIR/VibeDisplay"
 CLI_BIN="$BIN_DIR/vibedisplayctl"
 
-rm -rf "$STAGE_DIR" "$ZIP_PATH"
+rm -rf "$STAGE_DIR" "$ZIP_PATH" "$DMG_PATH"
 mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources"
 
 cp "$APP_BIN" "$APP_BUNDLE/Contents/MacOS/VibeDisplay"
@@ -55,7 +59,12 @@ cat > "$APP_BUNDLE/Contents/Info.plist" << PLIST
 </plist>
 PLIST
 
-codesign --force --deep --sign - "$APP_BUNDLE"
+if [[ "$SIGN_IDENTITY" == "-" ]]; then
+    codesign --force --deep --sign - "$APP_BUNDLE"
+else
+    codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$APP_BUNDLE/Contents/MacOS/vibedisplayctl"
+    codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$APP_BUNDLE"
+fi
 
 cat > "$STAGE_DIR/install.sh" << 'INSTALL'
 #!/usr/bin/env bash
@@ -79,7 +88,6 @@ sleep 0.2
 
 rm -rf "$DST_APP"
 ditto "$SRC_APP" "$DST_APP"
-xattr -dr com.apple.quarantine "$DST_APP" >/dev/null 2>&1 || true
 
 if command -v brew >/dev/null 2>&1 && [[ -w "$(brew --prefix)/bin" ]]; then
     CLI_LINK="$(brew --prefix)/bin/vibedisplayctl"
@@ -105,8 +113,27 @@ chmod +x "$STAGE_DIR/install.sh"
 cp "$ROOT_DIR/LICENSE" "$STAGE_DIR/LICENSE"
 cp "$ROOT_DIR/README.md" "$STAGE_DIR/README.md"
 
+if [[ "$SIGN_IDENTITY" != "-" ]]; then
+    ln -s /Applications "$STAGE_DIR/Applications"
+    hdiutil create -volname "VibeDisplay v${VERSION}" -srcfolder "$STAGE_DIR" -ov -format UDZO "$DMG_PATH"
+    rm -f "$STAGE_DIR/Applications"
+    codesign --force --timestamp --sign "$SIGN_IDENTITY" "$DMG_PATH"
+
+    if [[ -n "$NOTARY_PROFILE" ]]; then
+        echo "Submitting DMG for Apple notarization..."
+        xcrun notarytool submit "$DMG_PATH" --keychain-profile "$NOTARY_PROFILE" --wait
+        xcrun stapler staple "$DMG_PATH"
+        xcrun stapler staple "$APP_BUNDLE"
+        spctl --assess --verbose=4 --type execute "$APP_BUNDLE"
+        spctl --assess --verbose=4 --type open --context context:primary-signature "$DMG_PATH"
+    fi
+fi
+
 ditto -c -k --sequesterRsrc --keepParent "$STAGE_DIR" "$ZIP_PATH"
 
-echo "Packaged release archive:"
-echo "  $ZIP_PATH"
+echo "Packaged release artifacts:"
+ls -lh "$DIST_DIR"
 shasum -a 256 "$ZIP_PATH"
+if [[ -f "$DMG_PATH" ]]; then
+    shasum -a 256 "$DMG_PATH"
+fi

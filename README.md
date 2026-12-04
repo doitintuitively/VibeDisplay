@@ -32,14 +32,13 @@ If you turn off the monitor on your Mac mini and connect from bed using **Moonli
 
 ### 2. Install VibeDisplay
 
-#### Option A: Download Prebuilt App (Recommended, no Xcode needed)
-1. Download `VibeDisplay-v1.0.0-macos-universal.zip` (Apple Silicon + Intel) from the [**Releases**](https://github.com/doitintuitively/VibeDisplay/releases/latest) page and unzip it.
-2. Run the included installer in Terminal (it copies `VibeDisplay.app` to `/Applications`, clears macOS's download quarantine flag, links `vibedisplayctl`, and launches the app):
+#### Option A: Download Prebuilt App (Recommended, Signed & Notarized, no Xcode needed)
+1. Download `VibeDisplay-v1.0.0-macos-universal.dmg` (or `.zip`, Apple Silicon + Intel) from the [**Releases**](https://github.com/doitintuitively/VibeDisplay/releases/latest) page.
+2. Open the DMG and drag **VibeDisplay.app** into **Applications**, then open it—no Gatekeeper warnings.
+3. *(Optional)* To also link the `vibedisplayctl` CLI into your `PATH`, run `./install.sh` from the DMG/unzipped folder or symlink it:
    ```bash
-   cd ~/Downloads/VibeDisplay-v1.0.0-macos-universal
-   ./install.sh
+   ln -sf /Applications/VibeDisplay.app/Contents/MacOS/vibedisplayctl /opt/homebrew/bin/vibedisplayctl
    ```
-   *(Prefer dragging `VibeDisplay.app` into `/Applications` manually? Run `xattr -dr com.apple.quarantine /Applications/VibeDisplay.app` once before opening it, since the app is ad-hoc signed rather than Apple-notarized.)*
 
 #### Option B: Build from Source
 Open **Terminal** on your Mac and run:
