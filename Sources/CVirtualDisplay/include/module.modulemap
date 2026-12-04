@@ -1,0 +1,4 @@
+module CVirtualDisplay {
+    umbrella header "CVirtualDisplay.h"
+    export *
+}
