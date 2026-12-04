@@ -19,6 +19,7 @@ private func displayReconfigurationCallback(
 @MainActor
 final class DisplayMonitor {
     private let controller = VirtualDisplayController()
+    private let sleepGuard = DisplaySleepGuard()
     let watchdog = SunshineWatchdog()
 
     private enum DefaultsKey {
@@ -146,6 +147,7 @@ final class DisplayMonitor {
             callbackContext = nil
         }
 
+        sleepGuard.setActive(false)
         controller.deactivate()
     }
 
@@ -279,8 +281,9 @@ final class DisplayMonitor {
     private func reconcileIfSleepStateChanged() async {
         let physical = inspectPhysicalDisplays()
         let awakeCount = physical.filter { $0.isOnline && !$0.isAsleep }.count
-        if lastObservedAwakePhysicalCount != awakeCount {
-            await reconcileNow(reason: "Physical display awake count changed (\(awakeCount))")
+        let virtualAsleep = controller.displayID.map { CGDisplayIsAsleep($0) != 0 } ?? false
+        if lastObservedAwakePhysicalCount != awakeCount || virtualAsleep {
+            await reconcileNow(reason: virtualAsleep ? "Virtual display asleep" : "Physical display awake count changed (\(awakeCount))")
         }
     }
 
@@ -313,7 +316,19 @@ final class DisplayMonitor {
 
         if shouldBeActive {
             let targetPreset = sessionAdaptivePreset ?? currentPreset
-            let activation = await controller.activate(preset: targetPreset)
+            let virtualAsleep = controller.displayID.map { CGDisplayIsAsleep($0) != 0 } ?? false
+            if physical.isEmpty && (virtualAsleep || hasAsleepVirtualDisplay()) {
+                sleepGuard.wakeHeadlessSubsystem()
+                try? await Task.sleep(nanoseconds: 500_000_000)
+            }
+            let stillAsleep = controller.displayID.map { CGDisplayIsAsleep($0) != 0 } ?? false
+            if stillAsleep {
+                AppLog.write("Virtual display still asleep; recreating awake virtual display")
+            }
+            // Hold display-sleep prevention only when no physical monitor is awake.
+            sleepGuard.setActive(awakePhysicalCount == 0)
+
+            let activation = await controller.activate(preset: targetPreset, forceRecreate: stillAsleep)
             switch activation {
             case .failed:
                 activeReason = "Failed to create virtual display (\(reason))"
@@ -332,6 +347,7 @@ final class DisplayMonitor {
                 }
             }
         } else {
+            sleepGuard.setActive(false)
             if controller.isActive {
                 controller.deactivate()
             }
@@ -372,6 +388,15 @@ final class DisplayMonitor {
             try? proc.run()
             proc.waitUntilExit()
         }.value
+    }
+
+    private func hasAsleepVirtualDisplay() -> Bool {
+        var count: UInt32 = 0
+        CGGetOnlineDisplayList(0, nil, &count)
+        guard count > 0 else { return false }
+        var ids = [CGDirectDisplayID](repeating: 0, count: Int(count))
+        CGGetOnlineDisplayList(count, &ids, &count)
+        return ids.contains { CGDisplayIsAsleep($0) != 0 }
     }
 
     private func inspectPhysicalDisplays() -> [PhysicalDisplayInfo] {

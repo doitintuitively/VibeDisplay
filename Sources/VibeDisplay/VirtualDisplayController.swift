@@ -35,7 +35,12 @@ final class VirtualDisplayController {
         case createdNew(CGDirectDisplayID)
     }
 
-    func activate(preset: DisplayPreset) async -> ActivationResult {
+    func activate(preset: DisplayPreset, forceRecreate: Bool = false) async -> ActivationResult {
+        if forceRecreate, isActive {
+            deactivate()
+            try? await Task.sleep(nanoseconds: 400_000_000)
+        }
+
         if let existing = activeDisplay, activePreset == preset, existing.displayID != kCGNullDirectDisplay {
             return .unchanged
         }
@@ -56,8 +61,9 @@ final class VirtualDisplayController {
             try? await Task.sleep(nanoseconds: 400_000_000)
         }
 
-        // Check if an existing VibeDisplay virtual screen is already online (e.g. survived restart).
-        if let existingID = findExistingVibeDisplayID(matching: preset) {
+        // Check if an existing VibeDisplay virtual screen is already online and awake.
+        if !forceRecreate, let existingID = findExistingVibeDisplayID(matching: preset),
+           CGDisplayIsAsleep(existingID) == 0 {
             adoptedOrphanID = existingID
             activePreset = preset
             AppLog.write("Adopted existing online virtual display id=\(existingID) (\(preset.resolutionSummary))")
