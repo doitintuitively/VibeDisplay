@@ -20,6 +20,7 @@ private func displayReconfigurationCallback(
 final class DisplayMonitor {
     private let controller = VirtualDisplayController()
     private let sleepGuard = DisplaySleepGuard()
+    let inputRemapper = SunshineInputRemapper()
     let watchdog = SunshineWatchdog()
 
     private enum DefaultsKey {
@@ -28,6 +29,7 @@ final class DisplayMonitor {
         static let adaptiveClientMode = "VibeDisplay.adaptiveClientMode"
         static let sleepPhysicalOnStream = "VibeDisplay.sleepPhysicalOnStream"
         static let sunshineAutoRecover = "VibeDisplay.sunshineAutoRecover"
+        static let swapSunshineCtrlCmd = "VibeDisplay.swapSunshineCtrlCmd"
     }
 
     private(set) var autoMode: Bool {
@@ -48,6 +50,10 @@ final class DisplayMonitor {
 
     private(set) var sunshineAutoRecover: Bool {
         didSet { UserDefaults.standard.set(sunshineAutoRecover, forKey: DefaultsKey.sunshineAutoRecover) }
+    }
+
+    private(set) var swapSunshineCtrlCmd: Bool {
+        didSet { UserDefaults.standard.set(swapSunshineCtrlCmd, forKey: DefaultsKey.swapSunshineCtrlCmd) }
     }
 
     private(set) var manualOverride: Bool = false
@@ -72,6 +78,7 @@ final class DisplayMonitor {
         self.adaptiveClientMode = defaults.object(forKey: DefaultsKey.adaptiveClientMode) == nil ? true : defaults.bool(forKey: DefaultsKey.adaptiveClientMode)
         self.sleepPhysicalOnStream = defaults.object(forKey: DefaultsKey.sleepPhysicalOnStream) == nil ? true : defaults.bool(forKey: DefaultsKey.sleepPhysicalOnStream)
         self.sunshineAutoRecover = defaults.object(forKey: DefaultsKey.sunshineAutoRecover) == nil ? true : defaults.bool(forKey: DefaultsKey.sunshineAutoRecover)
+        self.swapSunshineCtrlCmd = defaults.object(forKey: DefaultsKey.swapSunshineCtrlCmd) == nil ? false : defaults.bool(forKey: DefaultsKey.swapSunshineCtrlCmd)
         let savedPresetID = defaults.string(forKey: DefaultsKey.presetID)
         self.currentPreset = DisplayPreset.preset(for: savedPresetID) ?? DisplayPreset.defaultPreset
     }
@@ -123,6 +130,9 @@ final class DisplayMonitor {
         }
 
         scheduleReconcile(reason: "Startup", delaySeconds: 0.4)
+        if swapSunshineCtrlCmd {
+            _ = inputRemapper.setEnabled(true, promptIfNeeded: false)
+        }
         Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: 2_500_000_000)
             await self?.checkSunshineHealth()
@@ -147,6 +157,7 @@ final class DisplayMonitor {
             callbackContext = nil
         }
 
+        inputRemapper.stop()
         sleepGuard.setActive(false)
         controller.deactivate()
     }
@@ -178,6 +189,19 @@ final class DisplayMonitor {
         sunshineAutoRecover = enabled
         onStateChanged?(snapshot())
         return snapshot()
+    }
+
+    func setSwapSunshineCtrlCmd(_ enabled: Bool, promptIfNeeded: Bool) async -> StatusSnapshot {
+        swapSunshineCtrlCmd = enabled
+        _ = inputRemapper.setEnabled(enabled, promptIfNeeded: promptIfNeeded)
+        let snap = snapshot()
+        onStateChanged?(snap)
+        return snap
+    }
+
+    func refreshAccessibilityState() {
+        inputRemapper.refreshIfNeeded(enabled: swapSunshineCtrlCmd)
+        onStateChanged?(snapshot())
     }
 
     func setManualOverride(_ enabled: Bool, preset: DisplayPreset? = nil) async -> StatusSnapshot {
@@ -254,6 +278,7 @@ final class DisplayMonitor {
     }
 
     func checkSunshineHealth() async {
+        inputRemapper.refreshIfNeeded(enabled: swapSunshineCtrlCmd)
         let physical = inspectPhysicalDisplays()
         let physicalAllOff = physical.filter { $0.isOnline && !$0.isAsleep }.count == 0
         _ = await watchdog.checkHealth(
@@ -369,6 +394,8 @@ final class DisplayMonitor {
             adaptiveClientMode: adaptiveClientMode,
             sleepPhysicalOnStream: sleepPhysicalOnStream,
             sunshineAutoRecover: sunshineAutoRecover,
+            swapSunshineCtrlCmd: swapSunshineCtrlCmd,
+            accessibilityGranted: SunshineInputRemapper.isAccessibilityGranted(prompt: false),
             sunshineHealthy: watchdog.isHealthy,
             sunshineStatusText: watchdog.statusText,
             activeReason: activeReason,

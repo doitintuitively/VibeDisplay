@@ -3,7 +3,7 @@ import Foundation
 import VibeDisplayCore
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let monitor = DisplayMonitor()
     private var socketServer: SocketServer?
     private var statusItem: NSStatusItem!
@@ -114,6 +114,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .setSunshineRecover:
             let snap = await monitor.setSunshineAutoRecover(req.enabled ?? true)
             return ControlResponse(ok: true, message: "Updated sunshineAutoRecover", status: snap)
+        case .setSwapModifiers:
+            let enabled = req.enabled ?? true
+            let snap = await monitor.setSwapSunshineCtrlCmd(enabled, promptIfNeeded: false)
+            return ControlResponse(
+                ok: !enabled || snap.accessibilityGranted,
+                message: enabled && !snap.accessibilityGranted
+                    ? "Enabled setting, waiting for Accessibility permission"
+                    : "Updated swapSunshineCtrlCmd",
+                status: snap
+            )
         case .restartSunshine:
             let (ok, snap) = await monitor.restartSunshineService()
             return ControlResponse(ok: ok, message: snap.sunshineStatusText, status: snap)
@@ -210,6 +220,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         recoverItem.state = snapshot.sunshineAutoRecover ? .on : .off
         menu.addItem(recoverItem)
 
+        let swapTitle = (snapshot.swapSunshineCtrlCmd && !snapshot.accessibilityGranted)
+            ? "Swap Ctrl ↔ Cmd for Sunshine Input (Needs Accessibility)"
+            : "Swap Ctrl ↔ Cmd for Sunshine Input"
+        let swapItem = NSMenuItem(
+            title: swapTitle,
+            action: #selector(toggleSwapModifiers),
+            keyEquivalent: ""
+        )
+        swapItem.tag = 1001
+        swapItem.target = self
+        swapItem.state = snapshot.swapSunshineCtrlCmd ? .on : .off
+        menu.addItem(swapItem)
+
         let manualItem = NSMenuItem(
             title: "Force Virtual Display On",
             action: #selector(toggleManualOverride),
@@ -256,7 +279,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         quitItem.target = self
         menu.addItem(quitItem)
 
+        menu.delegate = self
         statusItem.menu = menu
+    }
+
+    func menuWillOpen(_ menu: NSMenu) {
+        monitor.inputRemapper.refreshIfNeeded(enabled: monitor.swapSunshineCtrlCmd)
+        if let swapItem = menu.item(withTag: 1001) {
+            let granted = SunshineInputRemapper.isAccessibilityGranted(prompt: false)
+            swapItem.state = monitor.swapSunshineCtrlCmd ? .on : .off
+            swapItem.title = (monitor.swapSunshineCtrlCmd && !granted)
+                ? "Swap Ctrl ↔ Cmd for Sunshine Input (Needs Accessibility)"
+                : "Swap Ctrl ↔ Cmd for Sunshine Input"
+        }
     }
 
     @objc private func toggleAutoMode() {
@@ -280,6 +315,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func toggleSunshineRecover() {
         Task { @MainActor in
             _ = await monitor.setSunshineAutoRecover(!monitor.sunshineAutoRecover)
+        }
+    }
+
+    @objc private func toggleSwapModifiers() {
+        Task { @MainActor in
+            _ = await monitor.setSwapSunshineCtrlCmd(!monitor.swapSunshineCtrlCmd, promptIfNeeded: true)
         }
     }
 

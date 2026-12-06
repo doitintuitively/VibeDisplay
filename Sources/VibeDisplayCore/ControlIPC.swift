@@ -23,6 +23,7 @@ public enum ControlCommand: String, Codable, Sendable {
     case setAdaptive = "set-adaptive"
     case setSleepPhysical = "set-sleep-physical"
     case setSunshineRecover = "set-sunshine-recover"
+    case setSwapModifiers = "set-swap-modifiers"
     case restartSunshine = "restart-sunshine"
     case quit
 }
@@ -89,6 +90,8 @@ public struct StatusSnapshot: Codable, Sendable {
     public let adaptiveClientMode: Bool
     public let sleepPhysicalOnStream: Bool
     public let sunshineAutoRecover: Bool
+    public let swapSunshineCtrlCmd: Bool
+    public let accessibilityGranted: Bool
     public let sunshineHealthy: Bool
     public let sunshineStatusText: String
     public let activeReason: String
@@ -105,6 +108,8 @@ public struct StatusSnapshot: Codable, Sendable {
         adaptiveClientMode: Bool,
         sleepPhysicalOnStream: Bool,
         sunshineAutoRecover: Bool,
+        swapSunshineCtrlCmd: Bool,
+        accessibilityGranted: Bool,
         sunshineHealthy: Bool,
         sunshineStatusText: String,
         activeReason: String,
@@ -120,6 +125,8 @@ public struct StatusSnapshot: Codable, Sendable {
         self.adaptiveClientMode = adaptiveClientMode
         self.sleepPhysicalOnStream = sleepPhysicalOnStream
         self.sunshineAutoRecover = sunshineAutoRecover
+        self.swapSunshineCtrlCmd = swapSunshineCtrlCmd
+        self.accessibilityGranted = accessibilityGranted
         self.sunshineHealthy = sunshineHealthy
         self.sunshineStatusText = sunshineStatusText
         self.activeReason = activeReason

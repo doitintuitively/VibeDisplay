@@ -16,6 +16,7 @@ func printUsage() {
       adaptive <on|off>         Enable/disable Moonlight client aspect-ratio adaptation
       sleep-physical <on|off>   Enable/disable sleeping physical monitor when stream starts
       sunshine-recover <on|off> Enable/disable auto-restarting Sunshine when physical monitor is off
+      swap-sunshine-modifiers <on|off>  Swap Ctrl<->Cmd only for Sunshine keyboard events (optional)
       restart-sunshine          Restart Sunshine LaunchAgent service immediately
       preset <id|alias>         Switch preset: full | touch | large | ipad11 | wide | qhd | 1610 | portrait
       quit                      Quit VibeDisplay cleanly
@@ -116,6 +117,8 @@ case "sleep-physical":
     request = ControlRequest(command: .setSleepPhysical, enabled: parseBoolArg(arg1))
 case "sunshine-recover":
     request = ControlRequest(command: .setSunshineRecover, enabled: parseBoolArg(arg1))
+case "swap-sunshine-modifiers":
+    request = ControlRequest(command: .setSwapModifiers, enabled: parseBoolArg(arg1))
 case "restart-sunshine":
     request = ControlRequest(command: .restartSunshine)
 case "preset":
