@@ -124,6 +124,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     : "Updated swapSunshineCtrlCmd",
                 status: snap
             )
+        case .setFixCursor:
+            let enabled = req.enabled ?? true
+            let snap = await monitor.setFixSunshineCursor(enabled, promptIfNeeded: false)
+            return ControlResponse(
+                ok: !enabled || snap.accessibilityGranted,
+                message: enabled && !snap.accessibilityGranted
+                    ? "Enabled setting, waiting for Accessibility permission"
+                    : "Updated fixSunshineCursor",
+                status: snap
+            )
         case .restartSunshine:
             let (ok, snap) = await monitor.restartSunshineService()
             return ControlResponse(ok: ok, message: snap.sunshineStatusText, status: snap)
@@ -233,6 +243,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         swapItem.state = snapshot.swapSunshineCtrlCmd ? .on : .off
         menu.addItem(swapItem)
 
+        let cursorTitle = (snapshot.fixSunshineCursor && !snapshot.accessibilityGranted)
+            ? "Fix Sunshine Disappearing Cursor (Needs Accessibility)"
+            : "Fix Sunshine Disappearing Cursor"
+        let cursorItem = NSMenuItem(
+            title: cursorTitle,
+            action: #selector(toggleFixCursor),
+            keyEquivalent: ""
+        )
+        cursorItem.tag = 1002
+        cursorItem.target = self
+        cursorItem.state = snapshot.fixSunshineCursor ? .on : .off
+        menu.addItem(cursorItem)
+
         let manualItem = NSMenuItem(
             title: "Force Virtual Display On",
             action: #selector(toggleManualOverride),
@@ -284,13 +307,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func menuWillOpen(_ menu: NSMenu) {
-        monitor.inputRemapper.refreshIfNeeded(enabled: monitor.swapSunshineCtrlCmd)
+        monitor.inputRemapper.refreshIfNeeded(
+            swapCtrlCmd: monitor.swapSunshineCtrlCmd,
+            fixCursor: monitor.fixSunshineCursor
+        )
+        let granted = SunshineInputRemapper.isAccessibilityGranted(prompt: false)
         if let swapItem = menu.item(withTag: 1001) {
-            let granted = SunshineInputRemapper.isAccessibilityGranted(prompt: false)
             swapItem.state = monitor.swapSunshineCtrlCmd ? .on : .off
             swapItem.title = (monitor.swapSunshineCtrlCmd && !granted)
                 ? "Swap Ctrl ↔ Cmd for Sunshine Input (Needs Accessibility)"
                 : "Swap Ctrl ↔ Cmd for Sunshine Input"
+        }
+        if let cursorItem = menu.item(withTag: 1002) {
+            cursorItem.state = monitor.fixSunshineCursor ? .on : .off
+            cursorItem.title = (monitor.fixSunshineCursor && !granted)
+                ? "Fix Sunshine Disappearing Cursor (Needs Accessibility)"
+                : "Fix Sunshine Disappearing Cursor"
         }
     }
 
@@ -321,6 +353,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func toggleSwapModifiers() {
         Task { @MainActor in
             _ = await monitor.setSwapSunshineCtrlCmd(!monitor.swapSunshineCtrlCmd, promptIfNeeded: true)
+        }
+    }
+
+    @objc private func toggleFixCursor() {
+        Task { @MainActor in
+            _ = await monitor.setFixSunshineCursor(!monitor.fixSunshineCursor, promptIfNeeded: true)
         }
     }
 

@@ -91,6 +91,7 @@ open -a /Applications/VibeDisplay.app
 - **Sleep Physical Display on Stream Start**：Moonlight 连上来时自动熄灭桌上的物理显示器。
 - **Auto-Sync/Recover Sunshine (Only When Display Off)**：当桌面显示器已经熄灭时，如果发现 Sunshine 卡住了就自动帮你重启。
 - **Swap Ctrl ↔ Cmd for Sunshine Input（可选，默认关闭）**：仅把 Sunshine 转发进来的按键做 `Ctrl ↔ Cmd` 互换，**绝不碰桌面物理键盘**。适合“把蓝牙键盘连 iPad，但想按物理 `Ctrl+C/V` 和 `Ctrl+Space` 控制 Mac 且不误触 iPad Spotlight”的场景。*（仅当你打开该开关时才需要给 `VibeDisplay.app` 授一次「辅助功能」权限；不开启则完全不需要任何权限。）*
+- **Fix Sunshine Disappearing Cursor（可选，默认关闭）**：修复 Sunshine 在 macOS 上打字或切输入法后光标自动隐藏、必须划到 Dock 才重新出现的系统兼容问题。*（与上面共享同一个可选的「辅助功能」事件监听，不开启不索要任何权限。）*
 - **HiDPI Resolution Presets（清晰度与字号切换）**：
   - **iPad Pro 13" Native**：13 寸 iPad 原生 4:3 超清。
   - **Touch Zoom / Large UI**：文字和按钮放大，纯手指点按不费眼。

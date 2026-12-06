@@ -82,6 +82,7 @@ Click the **VibeDisplay** icon in your Mac menu bar anytime:
 - **Sleep Physical Display on Stream Start**: Turns off your desk monitor automatically when Moonlight connects.
 - **Auto-Sync/Recover Sunshine (Only When Display Off)**: Automatically restarts Sunshine if it gets stuck—**only** when your desk monitor is already off.
 - **Swap Ctrl ↔ Cmd for Sunshine Input *(Optional, Default Off)***: Only intercepts keyboard events injected by Sunshine (leaving physical Mac keyboards untouched) and swaps `Ctrl` ↔ `Cmd`. Great if you want `Ctrl+C/V` and `Ctrl+Space` on an iPad external keyboard to act like `Cmd+C/V` and `Cmd+Space` on macOS without triggering iPadOS Spotlight (`Cmd+Space`). *(Requires granting Accessibility to `VibeDisplay.app` only if enabled.)*
+- **Fix Sunshine Disappearing Cursor *(Optional, Default Off)***: Works around the macOS Sunshine bug where typing or switching IME hides the cursor (`setHiddenUntilMouseMoves`) and Sunshine's `CGWarpMouseCursorPosition` fails to unhide it until you hover the Dock. *(Uses the same optional Accessibility tap.)*
 - **HiDPI Resolution Presets**:
   - **iPad Pro 13" Native**: Full 4:3 Retina sharpness.
   - **Touch Zoom / Large UI**: Bigger buttons & text for pure finger/trackpad use.

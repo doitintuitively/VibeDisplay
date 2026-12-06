@@ -30,6 +30,7 @@ final class DisplayMonitor {
         static let sleepPhysicalOnStream = "VibeDisplay.sleepPhysicalOnStream"
         static let sunshineAutoRecover = "VibeDisplay.sunshineAutoRecover"
         static let swapSunshineCtrlCmd = "VibeDisplay.swapSunshineCtrlCmd"
+        static let fixSunshineCursor = "VibeDisplay.fixSunshineCursor"
     }
 
     private(set) var autoMode: Bool {
@@ -56,6 +57,10 @@ final class DisplayMonitor {
         didSet { UserDefaults.standard.set(swapSunshineCtrlCmd, forKey: DefaultsKey.swapSunshineCtrlCmd) }
     }
 
+    private(set) var fixSunshineCursor: Bool {
+        didSet { UserDefaults.standard.set(fixSunshineCursor, forKey: DefaultsKey.fixSunshineCursor) }
+    }
+
     private(set) var manualOverride: Bool = false
     private(set) var sunshineSessionActive: Bool = false
     private(set) var sessionAdaptivePreset: DisplayPreset?
@@ -79,6 +84,7 @@ final class DisplayMonitor {
         self.sleepPhysicalOnStream = defaults.object(forKey: DefaultsKey.sleepPhysicalOnStream) == nil ? true : defaults.bool(forKey: DefaultsKey.sleepPhysicalOnStream)
         self.sunshineAutoRecover = defaults.object(forKey: DefaultsKey.sunshineAutoRecover) == nil ? true : defaults.bool(forKey: DefaultsKey.sunshineAutoRecover)
         self.swapSunshineCtrlCmd = defaults.object(forKey: DefaultsKey.swapSunshineCtrlCmd) == nil ? false : defaults.bool(forKey: DefaultsKey.swapSunshineCtrlCmd)
+        self.fixSunshineCursor = defaults.object(forKey: DefaultsKey.fixSunshineCursor) == nil ? false : defaults.bool(forKey: DefaultsKey.fixSunshineCursor)
         let savedPresetID = defaults.string(forKey: DefaultsKey.presetID)
         self.currentPreset = DisplayPreset.preset(for: savedPresetID) ?? DisplayPreset.defaultPreset
     }
@@ -130,8 +136,12 @@ final class DisplayMonitor {
         }
 
         scheduleReconcile(reason: "Startup", delaySeconds: 0.4)
-        if swapSunshineCtrlCmd {
-            _ = inputRemapper.setEnabled(true, promptIfNeeded: false)
+        if swapSunshineCtrlCmd || fixSunshineCursor {
+            _ = inputRemapper.configure(
+                swapCtrlCmd: swapSunshineCtrlCmd,
+                fixCursor: fixSunshineCursor,
+                promptIfNeeded: false
+            )
         }
         Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: 2_500_000_000)
@@ -193,14 +203,30 @@ final class DisplayMonitor {
 
     func setSwapSunshineCtrlCmd(_ enabled: Bool, promptIfNeeded: Bool) async -> StatusSnapshot {
         swapSunshineCtrlCmd = enabled
-        _ = inputRemapper.setEnabled(enabled, promptIfNeeded: promptIfNeeded)
+        _ = inputRemapper.configure(
+            swapCtrlCmd: swapSunshineCtrlCmd,
+            fixCursor: fixSunshineCursor,
+            promptIfNeeded: promptIfNeeded
+        )
+        let snap = snapshot()
+        onStateChanged?(snap)
+        return snap
+    }
+
+    func setFixSunshineCursor(_ enabled: Bool, promptIfNeeded: Bool) async -> StatusSnapshot {
+        fixSunshineCursor = enabled
+        _ = inputRemapper.configure(
+            swapCtrlCmd: swapSunshineCtrlCmd,
+            fixCursor: fixSunshineCursor,
+            promptIfNeeded: promptIfNeeded
+        )
         let snap = snapshot()
         onStateChanged?(snap)
         return snap
     }
 
     func refreshAccessibilityState() {
-        inputRemapper.refreshIfNeeded(enabled: swapSunshineCtrlCmd)
+        inputRemapper.refreshIfNeeded(swapCtrlCmd: swapSunshineCtrlCmd, fixCursor: fixSunshineCursor)
         onStateChanged?(snapshot())
     }
 
@@ -278,7 +304,7 @@ final class DisplayMonitor {
     }
 
     func checkSunshineHealth() async {
-        inputRemapper.refreshIfNeeded(enabled: swapSunshineCtrlCmd)
+        inputRemapper.refreshIfNeeded(swapCtrlCmd: swapSunshineCtrlCmd, fixCursor: fixSunshineCursor)
         let physical = inspectPhysicalDisplays()
         let physicalAllOff = physical.filter { $0.isOnline && !$0.isAsleep }.count == 0
         _ = await watchdog.checkHealth(
@@ -395,6 +421,7 @@ final class DisplayMonitor {
             sleepPhysicalOnStream: sleepPhysicalOnStream,
             sunshineAutoRecover: sunshineAutoRecover,
             swapSunshineCtrlCmd: swapSunshineCtrlCmd,
+            fixSunshineCursor: fixSunshineCursor,
             accessibilityGranted: SunshineInputRemapper.isAccessibilityGranted(prompt: false),
             sunshineHealthy: watchdog.isHealthy,
             sunshineStatusText: watchdog.statusText,
