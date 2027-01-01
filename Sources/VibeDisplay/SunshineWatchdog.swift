@@ -34,8 +34,57 @@ final class SunshineWatchdog {
         return nil
     }
 
+    enum ClientState: Equatable {
+        case connected
+        case disconnected
+        case noEvents
+        case unavailable
+    }
+
     var isServiceInstalled: Bool {
         detectInstall() != nil
+    }
+
+    nonisolated static func currentClientState(
+        logURL: URL = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent(".config/sunshine/sunshine.log"),
+        maxTailBytes: UInt64 = 256 * 1024
+    ) -> ClientState {
+        guard let handle = try? FileHandle(forReadingFrom: logURL) else {
+            return .unavailable
+        }
+        defer { try? handle.close() }
+
+        let fileSize: UInt64
+        do {
+            fileSize = try handle.seekToEnd()
+        } catch {
+            return .unavailable
+        }
+
+        let startOffset = fileSize > maxTailBytes ? (fileSize - maxTailBytes) : 0
+        do {
+            try handle.seek(toOffset: startOffset)
+            guard let data = try handle.readToEnd() else {
+                return .unavailable
+            }
+            let text = String(decoding: data, as: UTF8.self)
+            for line in text.split(whereSeparator: \.isNewline).reversed() {
+                if line.contains("Info: CLIENT CONNECTED") {
+                    return .connected
+                }
+                if line.contains("Info: CLIENT DISCONNECTED") {
+                    return .disconnected
+                }
+            }
+            return fileSize <= maxTailBytes ? .noEvents : .unavailable
+        } catch {
+            return .unavailable
+        }
+    }
+
+    func currentClientState() -> ClientState {
+        Self.currentClientState()
     }
 
     func checkHealth(

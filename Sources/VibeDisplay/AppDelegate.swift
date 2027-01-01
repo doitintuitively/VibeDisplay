@@ -165,7 +165,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         let displayedPreset = snapshot.activePreset ?? snapshot.currentPreset
         let statusTitle = snapshot.virtualActive
-            ? "Virtual Active · \(displayedPreset.resolutionSummary)"
+            ? "Virtual Active · \(displayedPreset.resolutionSummary) · \(snapshot.activeReason)"
             : "Standby · \(snapshot.activeReason)"
         let statusItemHeader = NSMenuItem(title: statusTitle, action: nil, keyEquivalent: "")
         statusItemHeader.isEnabled = false
@@ -255,6 +255,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         cursorItem.target = self
         cursorItem.state = snapshot.fixSunshineCursor ? .on : .off
         menu.addItem(cursorItem)
+
+        if snapshot.sunshineSessionActive {
+            let endSessionItem = NSMenuItem(
+                title: "End Sunshine Session",
+                action: #selector(endSunshineSession),
+                keyEquivalent: ""
+            )
+            endSessionItem.target = self
+            menu.addItem(endSessionItem)
+        }
 
         let manualItem = NSMenuItem(
             title: "Force Virtual Display On",
@@ -359,6 +369,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func toggleFixCursor() {
         Task { @MainActor in
             _ = await monitor.setFixSunshineCursor(!monitor.fixSunshineCursor, promptIfNeeded: true)
+        }
+    }
+
+    @objc private func endSunshineSession() {
+        Task { @MainActor in
+            _ = await monitor.sunshineStop()
         }
     }
 

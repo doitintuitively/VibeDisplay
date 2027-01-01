@@ -65,6 +65,8 @@ final class DisplayMonitor {
     private(set) var sunshineSessionActive: Bool = false
     private(set) var sessionAdaptivePreset: DisplayPreset?
     private(set) var activeReason: String = "Standby"
+    private var sunshineSessionStartedAt: Date?
+    private static let staleSunshineGraceSeconds: TimeInterval = 30.0
 
     var onStateChanged: ((StatusSnapshot) -> Void)?
 
@@ -270,6 +272,7 @@ final class DisplayMonitor {
         }
 
         sunshineSessionActive = true
+        sunshineSessionStartedAt = Date()
 
         if sleepPhysicalOnStream {
             let physical = inspectPhysicalDisplays()
@@ -291,6 +294,7 @@ final class DisplayMonitor {
 
     func sunshineStop() async -> StatusSnapshot {
         sunshineSessionActive = false
+        sunshineSessionStartedAt = nil
         sessionAdaptivePreset = nil
         await reconcileNow(reason: "Sunshine stream stopped")
         return snapshot()
@@ -329,10 +333,32 @@ final class DisplayMonitor {
 
     private var lastObservedAwakePhysicalCount: Int?
 
+    private func staleSunshineReason(awakePhysicalCount: Int) -> String? {
+        guard sunshineSessionActive, awakePhysicalCount > 0 else { return nil }
+        let elapsed = Date().timeIntervalSince(sunshineSessionStartedAt ?? .distantPast)
+        guard elapsed >= Self.staleSunshineGraceSeconds else { return nil }
+
+        if watchdog.isServiceInstalled && watchdog.statusText != "Checking..." && !watchdog.isHealthy {
+            return "Sunshine unreachable"
+        }
+        switch watchdog.currentClientState() {
+        case .disconnected:
+            return "no active client"
+        case .noEvents:
+            return "no client events in Sunshine log"
+        case .connected, .unavailable:
+            return nil
+        }
+    }
+
     private func reconcileIfSleepStateChanged() async {
         let physical = inspectPhysicalDisplays()
         let awakeCount = physical.filter { $0.isOnline && !$0.isAsleep }.count
         let virtualAsleep = controller.displayID.map { CGDisplayIsAsleep($0) != 0 } ?? false
+        if let staleReason = staleSunshineReason(awakePhysicalCount: awakeCount) {
+            await reconcileNow(reason: "Stale Sunshine session (\(staleReason))")
+            return
+        }
         if lastObservedAwakePhysicalCount != awakeCount || virtualAsleep {
             await reconcileNow(reason: virtualAsleep ? "Virtual display asleep" : "Physical display awake count changed (\(awakeCount))")
         }
@@ -346,6 +372,13 @@ final class DisplayMonitor {
         let physical = inspectPhysicalDisplays()
         let awakePhysicalCount = physical.filter { $0.isOnline && !$0.isAsleep }.count
         lastObservedAwakePhysicalCount = awakePhysicalCount
+
+        if let staleReason = staleSunshineReason(awakePhysicalCount: awakePhysicalCount) {
+            sunshineSessionActive = false
+            sunshineSessionStartedAt = nil
+            sessionAdaptivePreset = nil
+            AppLog.write("Cleared stale Sunshine session (\(staleReason)) with \(awakePhysicalCount) awake physical display(s)")
+        }
 
         let shouldBeActive: Bool
         let computedReason: String
