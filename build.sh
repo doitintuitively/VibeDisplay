@@ -3,6 +3,16 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")" && pwd)"
 APP_BUNDLE="${APP_BUNDLE:-/Applications/VibeDisplay.app}"
+SIGN_IDENTITY="${SIGN_IDENTITY:-}"
+
+if [[ -z "$SIGN_IDENTITY" && -d "$APP_BUNDLE" ]]; then
+    EXISTING_AUTHORITY="$(codesign -dvvv "$APP_BUNDLE" 2>&1 | sed -n 's/^Authority=\(Developer ID Application: .*\)$/\1/p' | head -n 1 || true)"
+    if [[ -n "$EXISTING_AUTHORITY" ]] && security find-identity -v -p codesigning 2>/dev/null | grep -Fq "\"$EXISTING_AUTHORITY\""; then
+        SIGN_IDENTITY="$EXISTING_AUTHORITY"
+        echo "Reusing existing signing identity: $SIGN_IDENTITY"
+    fi
+fi
+SIGN_IDENTITY="${SIGN_IDENTITY:--}"
 
 if [[ -z "${CLI_LINK:-}" ]]; then
     if command -v brew >/dev/null 2>&1 && [[ -w "$(brew --prefix)/bin" ]]; then
@@ -65,7 +75,12 @@ cat > "$APP_BUNDLE/Contents/Info.plist" << 'PLIST'
 </plist>
 PLIST
 
-codesign --force --deep --sign - "$APP_BUNDLE"
+if [[ "$SIGN_IDENTITY" == "-" ]]; then
+    codesign --force --deep --sign - "$APP_BUNDLE"
+else
+    codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$APP_BUNDLE/Contents/MacOS/vibedisplayctl"
+    codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$APP_BUNDLE"
+fi
 
 if [[ -w "$(dirname "$CLI_LINK")" ]]; then
     ln -sf "$APP_BUNDLE/Contents/MacOS/vibedisplayctl" "$CLI_LINK"
@@ -74,5 +89,6 @@ else
 fi
 
 echo "Built and installed:"
-echo "  App: $APP_BUNDLE"
-echo "  CLI: $CLI_LINK"
+echo "  App:  $APP_BUNDLE"
+echo "  CLI:  $CLI_LINK"
+echo "  Sign: $SIGN_IDENTITY"
